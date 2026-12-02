@@ -1,0 +1,123 @@
+name: Release (signed AAB to Play Store)
+
+on:
+  push:
+    tags:
+      - 'v[0-9]+.[0-9]+.[0-9]+'  # Matches v1.0.0, v1.2.3, etc.
+
+env:
+  GRADLE_USER_HOME: .gradle-home
+  GRADLE_OPTS: "-Dorg.gradle.daemon=false"
+
+jobs:
+  release-bundle:
+    name: Build & Sign Release Bundle
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write  # For creating releases
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          java-version: '21'
+          distribution: 'temurin'
+
+      - name: Setup Gradle
+        uses: gradle/gradle-build-action@v3
+        with:
+          gradle-version: wrapper
+
+      - name: Validate required secrets
+        run: |
+          if [ -z "${{ secrets.RELEASE_KEYSTORE_B64 }}" ]; then
+            echo "❌ RELEASE_KEYSTORE_B64 is not set"
+            exit 1
+          fi
+          if [ -z "${{ secrets.RELEASE_STORE_PASSWORD }}" ]; then
+            echo "❌ RELEASE_STORE_PASSWORD is not set"
+            exit 1
+          fi
+          if [ -z "${{ secrets.RELEASE_KEY_ALIAS }}" ]; then
+            echo "❌ RELEASE_KEY_ALIAS is not set"
+            exit 1
+          fi
+          if [ -z "${{ secrets.RELEASE_KEY_PASSWORD }}" ]; then
+            echo "❌ RELEASE_KEY_PASSWORD is not set"
+            exit 1
+          fi
+          echo "✅ All signing secrets are present"
+
+      - name: Validate build configuration
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+          MAP_TILE_URL: ${{ secrets.MAP_TILE_URL }}
+          PRIVACY_POLICY_URL: ${{ secrets.PRIVACY_POLICY_URL }}
+        run: |
+          if [ "$PRIVACY_POLICY_URL" = "https://placeholder.invalid/privacy.html" ]; then
+            echo "❌ Set the real PRIVACY_POLICY_URL"
+            exit 1
+          fi
+          if [ "$SUPABASE_URL" = "https://placeholder.invalid" ]; then
+            echo "❌ Real SUPABASE_URL / SUPABASE_ANON_KEY / MAP_TILE_URL / PRIVACY_POLICY_URL must be set for a release"
+            exit 1
+          fi
+          echo "✅ Build configuration is valid"
+
+      - name: Decode and write keystore
+        run: echo "${{ secrets.RELEASE_KEYSTORE_B64 }}" | base64 -d > ${{ runner.temp }}/release.keystore
+
+      - name: Build signed release bundle
+        env:
+          RELEASE_STORE_FILE: ${{ runner.temp }}/release.keystore
+          RELEASE_STORE_PASSWORD: ${{ secrets.RELEASE_STORE_PASSWORD }}
+          RELEASE_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
+          RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+          MAP_TILE_URL: ${{ secrets.MAP_TILE_URL }}
+          PRIVACY_POLICY_URL: ${{ secrets.PRIVACY_POLICY_URL }}
+        run: ./gradlew --console=plain testDebugUnitTest lintRelease bundleRelease
+
+      - name: Clean up keystore
+        if: always()
+        run: rm -f ${{ runner.temp }}/release.keystore
+
+      - name: Upload release artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-artifacts
+          path: |
+            app/build/outputs/bundle/release/*.aab
+            app/build/outputs/mapping/release/mapping.txt
+          retention-days: 90
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v1
+        with:
+          files: |
+            app/build/outputs/bundle/release/*.aab
+            app/build/outputs/mapping/release/mapping.txt
+          draft: true
+          generate_release_notes: true
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Upload to Play Store (optional)
+        # Uncomment and configure after setting up Google Play service account
+        # uses: r0adkll/upload-google-play@v1
+        # with:
+        #   serviceAccountJsonPlainText: ${{ secrets.PLAY_STORE_SERVICE_ACCOUNT_JSON }}
+        #   packageName: com.rakeshsamant.chatfriends
+        #   releaseFiles: app/build/outputs/bundle/release/*.aab
+        #   track: internal
+        #   inAppUpdatePriority: 2
+        #   status: completed
+        run: |
+          echo "⏭️  Play Store upload is commented out."
+          echo "To enable:"
+          echo "1. Set up Google Play service account JSON in GitHub Secrets as PLAY_STORE_SERVICE_ACCOUNT_JSON"
+          echo "2. Uncomment the 'Upload to Play Store' step above"
+          echo "3. Adjust track (internal/alpha/beta/production) as needed"

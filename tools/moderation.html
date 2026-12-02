@@ -1,0 +1,193 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src https: http://localhost:* http://127.0.0.1:*; img-src 'none'">
+<title>ChatFriends moderation</title>
+<style>
+:root{--bg:#fff;--fg:#1c1b1f;--muted:#5f5b66;--accent:#5a3fc0;--line:#e4e1ea;--bad:#b3261e;--card:#f7f5fb}
+@media (prefers-color-scheme:dark){:root{--bg:#141318;--fg:#e8e6ee;--muted:#a9a5b3;--accent:#b7a6ff;--line:#2c2a34;--bad:#f2b8b5;--card:#1d1b23}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.5 system-ui,sans-serif}
+header{display:flex;gap:1rem;align-items:center;padding:.75rem 1rem;border-bottom:1px solid var(--line)}
+header h1{font-size:1.05rem;margin:0;flex:1}
+main{display:grid;grid-template-columns:minmax(18rem,26rem) 1fr;gap:1rem;padding:1rem}
+@media(max-width:800px){main{grid-template-columns:1fr}}
+section{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:1rem;min-width:0}
+label{display:block;margin:.5rem 0 .15rem;color:var(--muted);font-size:.85rem}
+input,select,textarea,button{font:inherit;color:inherit;background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:.4rem .6rem}
+input,select,textarea{width:100%}button{cursor:pointer;background:var(--accent);color:#fff;border:0}
+button.secondary{background:transparent;color:var(--accent);border:1px solid var(--accent)}button.danger{background:var(--bad);color:#000}
+button:disabled{opacity:.5;cursor:default}
+.row{display:flex;gap:.5rem;flex-wrap:wrap;align-items:center;margin-top:.75rem}
+.item{display:block;width:100%;text-align:left;background:var(--bg);color:var(--fg);border:1px solid var(--line);margin-bottom:.5rem}
+.item.sel{border-color:var(--accent)}.muted{color:var(--muted);font-size:.85rem}.err{color:var(--bad);margin:.5rem 0}
+.msg{border-bottom:1px solid var(--line);padding:.35rem 0;word-break:break-word}.tag{font-size:.75rem;border:1px solid var(--line);border-radius:99px;padding:0 .5rem;margin-left:.25rem}
+pre{white-space:pre-wrap;word-break:break-word;margin:0}.hidden{display:none}
+</style>
+</head>
+<body>
+<header><h1>ChatFriends moderation</h1><span id="who" class="muted"></span><button id="out" class="secondary hidden">Sign out</button></header>
+
+<main id="login-wrap"><section style="grid-column:1/-1;max-width:28rem">
+  <p class="muted">Sign in with the account that was added to <code>moderators</code>. Nothing is stored except the project URL and anon key (both public); the session lives in this tab only.</p>
+  <label for="url">Supabase project URL</label><input id="url" placeholder="https://xxxx.supabase.co" autocomplete="off">
+  <label for="anon">Anon key</label><input id="anon" autocomplete="off">
+  <label for="email">Email</label><input id="email" type="email" autocomplete="username">
+  <label for="pw">Password</label><input id="pw" type="password" autocomplete="current-password">
+  <div class="row"><button id="login">Sign in</button></div><div id="login-err" class="err"></div>
+</section></main>
+
+<main id="app" class="hidden">
+  <section>
+    <div class="row" style="margin-top:0"><select id="status" style="flex:1">
+      <option value="pending">Pending (open + reviewing)</option><option value="open">Open</option>
+      <option value="reviewing">Reviewing</option><option value="actioned">Actioned</option><option value="dismissed">Dismissed</option>
+    </select><button id="refresh" class="secondary">Refresh</button></div>
+    <div id="list" style="margin-top:.75rem"></div><div id="list-err" class="err"></div>
+  </section>
+  <section id="detail"><p class="muted">Select a report.</p></section>
+</main>
+
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id);
+let cfg = null, token = null, role = null, current = null;
+
+try { $("url").value = localStorage.getItem("cf_url") || ""; $("anon").value = localStorage.getItem("cf_anon") || ""; } catch {}
+
+function el(tag, props = {}, ...kids) {              // all dynamic text goes through textContent
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(props)) k === "class" ? (e.className = v) : k.startsWith("on") ? e.addEventListener(k.slice(2), v) : (e[k] = v);
+  for (const c of kids) e.append(c);
+  return e;
+}
+const fmt = (s) => s ? new Date(s).toLocaleString() : "";
+const short = (id) => id ? id.slice(0, 8) : "—";
+
+function baseUrl(u) {
+  const url = new URL(u);
+  if (url.protocol !== "https:" && !["localhost", "127.0.0.1"].includes(url.hostname)) throw new Error("Project URL must be https");
+  return url.origin;
+}
+
+async function call(action, extra = {}) {
+  const r = await fetch(`${cfg.url}/functions/v1/moderation`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", apikey: cfg.anon, Authorization: `Bearer ${token}` },
+    body: JSON.stringify({ action, ...extra }),
+  });
+  const body = await r.json().catch(() => ({}));
+  if (r.status === 401) { signOut(); throw new Error("Session expired: sign in again"); }
+  if (!r.ok) { const e = new Error(body.error || `HTTP ${r.status}`); e.body = body; throw e; }
+  return body;
+}
+
+$("login").addEventListener("click", async () => {
+  $("login-err").textContent = "";
+  try {
+    cfg = { url: baseUrl($("url").value.trim()), anon: $("anon").value.trim() };
+    const r = await fetch(`${cfg.url}/auth/v1/token?grant_type=password`, {
+      method: "POST", headers: { "Content-Type": "application/json", apikey: cfg.anon },
+      body: JSON.stringify({ email: $("email").value.trim(), password: $("pw").value }),
+    });
+    const b = await r.json().catch(() => ({}));
+    if (!r.ok || !b.access_token) throw new Error(b.error_description || b.msg || "Sign-in failed");
+    token = b.access_token; $("pw").value = "";
+    try { localStorage.setItem("cf_url", cfg.url); localStorage.setItem("cf_anon", cfg.anon); } catch {}
+    await call("queue", { status: "pending", limit: 1 });          // 403 here = not a moderator
+    $("login-wrap").classList.add("hidden"); $("app").classList.remove("hidden"); $("out").classList.remove("hidden");
+    $("who").textContent = b.user?.email || "";
+    role = null; loadQueue();
+  } catch (e) {
+    token = null;
+    $("login-err").textContent = e.message === "forbidden" ? "This account is not a moderator." : e.message;
+  }
+});
+
+function signOut() {
+  token = null; current = null; $("app").classList.add("hidden"); $("login-wrap").classList.remove("hidden");
+  $("out").classList.add("hidden"); $("who").textContent = ""; $("list").replaceChildren(); $("detail").replaceChildren(el("p", { class: "muted" }, "Select a report."));
+}
+$("out").addEventListener("click", signOut);
+$("refresh").addEventListener("click", loadQueue);
+$("status").addEventListener("change", loadQueue);
+
+async function loadQueue() {
+  $("list-err").textContent = "";
+  try {
+    const { reports } = await call("queue", { status: $("status").value, limit: 100 });
+    const list = $("list"); list.replaceChildren();
+    if (!reports.length) list.append(el("p", { class: "muted" }, "Nothing here."));
+    for (const r of reports) {
+      const b = el("button", { class: "item" + (current === r.report_id ? " sel" : ""), onclick: () => openReport(r.report_id) },
+        el("strong", {}, r.reason), el("span", { class: "tag" }, r.status),
+        el("div", { class: "muted" }, `${fmt(r.created_at)} · ${r.reported_display_name ?? short(r.reported_user_id)} · ${r.reported_account_status ?? "gone"}`),
+        el("div", { class: "muted" }, `${r.reported_prior_reports} other reports · ${r.reported_prior_actions} past actions${r.has_evidence ? " · evidence" : ""}`));
+      list.append(b);
+    }
+  } catch (e) { $("list-err").textContent = e.message; }
+}
+
+async function openReport(id) {
+  current = id; const d = $("detail"); d.replaceChildren(el("p", { class: "muted" }, "Loading…"));
+  try { renderDetail(await call("report", { reportId: id })); loadQueue(); }
+  catch (e) { d.replaceChildren(el("p", { class: "err" }, e.message)); }
+}
+
+function renderDetail(x) {
+  const r = x.report, u = x.reported, d = $("detail"), done = ["actioned", "dismissed"].includes(r.status);
+  const err = el("div", { class: "err" }), evBox = el("div");
+  d.replaceChildren(
+    el("h2", { style: "margin-top:0" }, r.reason, el("span", { class: "tag" }, r.status)),
+    el("p", { class: "muted" }, `Filed ${fmt(r.created_at)} by ${short(r.reporter_id)}${r.assigned_to ? " · assigned " + short(r.assigned_to) : ""}`),
+    el("pre", {}, r.description || "(no description)"),
+    el("h3", {}, "Reported user"),
+    el("div", {}, `${u.display_name ?? "(profile removed)"} · ${u.account_status ?? "gone"}${u.suspended_until ? " until " + fmt(u.suspended_until) : ""}`),
+    u.bio ? el("pre", { class: "muted" }, u.bio) : "",
+    el("h3", {}, `Other reports (${x.other_reports.length})`),
+    ...x.other_reports.map((o) => el("div", { class: "muted" }, `${fmt(o.created_at)} · ${o.reason} · ${o.status}${o.action_taken ? " → " + o.action_taken : ""}`)),
+    el("h3", {}, `Past actions (${x.actions.length})`),
+    ...x.actions.map((a) => el("div", { class: "muted" }, `${fmt(a.created_at)} · ${a.action}${a.suspended_until ? " until " + fmt(a.suspended_until) : ""} · ${a.note ?? ""}`)),
+    el("div", { class: "row" },
+      el("button", { class: "secondary", disabled: done, onclick: async () => { try { await call("claim", { reportId: r.id }); openReport(r.id); } catch (e) { err.textContent = e.message; } } }, "Claim"),
+      el("button", { class: "secondary", disabled: !r.has_evidence, onclick: async () => {
+        try { renderEvidence(evBox, (await call("evidence", { reportId: r.id })).evidence); } catch (e) { err.textContent = e.message; } } },
+        r.has_evidence ? "Load chat evidence (logged)" : "No evidence")),
+    evBox, resolveForm(r, u, done, err), err);
+}
+
+function renderEvidence(box, ev) {
+  const names = (id) => (id === ev.reportedUserId ? "REPORTED" : id === ev.reporterId ? "reporter" : "other");
+  box.replaceChildren(el("h3", {}, `Chat evidence (${ev.messageCount} messages, captured ${fmt(ev.capturedAt)})`),
+    ...ev.messages.map((m) => el("div", { class: "msg" }, el("strong", {}, `${names(m.sender_id)} (${m.sender_alias ?? "?"}) `),
+      el("span", { class: "muted" }, fmt(m.created_at)), el("div", {}, m.message_type === "text" ? m.content : `[${m.message_type}]`))));
+}
+
+function resolveForm(r, u, done, err) {
+  const wrap = el("div");
+  if (done) { wrap.append(el("h3", {}, "Resolution"), el("div", { class: "muted" }, `${r.action_taken} · ${fmt(r.resolved_at)} · ${r.resolution_note ?? ""}`)); }
+  else {
+    const dec = el("select", {}, el("option", { value: "dismiss" }, "Dismiss: no violation"), el("option", { value: "suspend" }, "Suspend"), el("option", { value: "ban" }, "Ban (admins only)"));
+    const days = el("input", { type: "number", min: 1, max: 365, value: 3 });
+    const note = el("textarea", { rows: 3, placeholder: "Reason for the decision (kept in the audit log)" });
+    const go = el("button", { class: "danger", onclick: async () => {
+      err.textContent = "";
+      if (note.value.trim().length < 3) { err.textContent = "Write a short note explaining the decision."; return; }
+      if (!confirm(`${dec.value.toUpperCase()} this report?`)) return;
+      go.disabled = true;
+      try { await call("resolve", { reportId: r.id, decision: dec.value, note: note.value, days: dec.value === "suspend" ? Number(days.value) : undefined }); openReport(r.id); }
+      catch (e) { err.textContent = e.body?.decisionRecorded ? "Decision saved but the sign-in block failed to apply. An admin must run sync_auth. " + e.message : e.message; go.disabled = false; }
+    } }, "Submit decision");
+    wrap.append(el("h3", {}, "Decision"), dec, el("label", {}, "Suspension days (suspend only)"), days, el("label", {}, "Note"), note, el("div", { class: "row" }, go));
+  }
+  if (["suspended", "banned"].includes(u.account_status)) {
+    const rn = el("input", { placeholder: "Reason for reinstating (admins only)" });
+    wrap.append(el("h3", {}, "Reinstate"), rn, el("div", { class: "row" }, el("button", { class: "secondary", onclick: async () => {
+      err.textContent = ""; if (rn.value.trim().length < 3) { err.textContent = "Write a short note."; return; } try { await call("reinstate", { userId: u.user_id, note: rn.value }); openReport(r.id); } catch (e) { err.textContent = e.message; } } }, "Reinstate account")));
+  }
+  return wrap;
+}
+</script>
+</body>
+</html>

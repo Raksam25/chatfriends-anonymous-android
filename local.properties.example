@@ -1,0 +1,30 @@
+# Copy this file to local.properties and fill in real values. local.properties is git-ignored.
+# Android SDK location (Android Studio sets this automatically on first open):
+sdk.dir=/home/youruser/Android/Sdk
+
+# Supabase (Project Settings -> API). The anon key is safe to ship in the app;
+# the service-role key must NEVER appear here or anywhere in the app.
+SUPABASE_URL=https://YOUR-PROJECT.supabase.co
+SUPABASE_ANON_KEY=your-anon-public-key
+
+# Map tiles — a MapLibre style URL from a tile provider (MapTiler, Stadia, etc.),
+# not bare public OSM tiles.
+MAP_TILE_URL=https://api.maptiler.com/maps/streets/style.json?key=YOUR_KEY
+
+# Public privacy-policy page (web/ in this repo, published via GitLab Pages). Required for release
+# builds: Play requires it and the app links to it. Must be https.
+PRIVACY_POLICY_URL=https://YOUR-GROUP.example.com/chatfriends/privacy.html
+
+# Show the Dating intent. Leave false until an age-verification provider is configured on the backend
+# (the server refuses DATING for unverified users either way).
+DATING_ENABLED=false
+
+# --- Release signing (only needed to build a SIGNED release bundle; never commit the keystore) ----
+# Create the upload key once:  keytool -genkeypair -v -keystore upload.jks -alias upload \
+#     -keyalg RSA -keysize 4096 -validity 9125
+# Keep upload.jks OUTSIDE the repo (or git-ignored) and back it up somewhere safe. With Play App
+# Signing enabled, Google holds the real app-signing key; this is only the upload key.
+RELEASE_STORE_FILE=/absolute/path/to/upload.jks
+RELEASE_STORE_PASSWORD=
+RELEASE_KEY_ALIAS=upload
+RELEASE_KEY_PASSWORD=

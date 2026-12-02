@@ -1,0 +1,58 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <!-- Approximate location only. The server stores a ~1.2 km cell and the app promises
+         "approximate location", so ACCESS_FINE_LOCATION is deliberately not requested. -->
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <!-- MapLibre injects ACCESS_FINE_LOCATION through its own manifest. The app never uses the map's
+         location layer, so strip it: the merged manifest (what Play reviews) stays coarse-only. -->
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" tools:node="remove" />
+
+    <!-- RECORD_AUDIO and POST_NOTIFICATIONS are intentionally NOT declared: voice messages and
+         push are not shipped yet. Declare each only together with the feature that uses it
+         (and its Play Console justification / Data safety entry). -->
+
+    <!-- COARSE_LOCATION would otherwise mark network location as a required hardware feature and
+         hide the app from devices without it. -->
+    <uses-feature android:name="android.hardware.location" android:required="false" />
+    <uses-feature android:name="android.hardware.location.network" android:required="false" />
+
+    <!-- Bluetooth / Nearby Connections are a V2 milestone — intentionally NOT declared in V1. -->
+
+    <application
+        android:name=".ChatFriendsApp"
+        android:allowBackup="false"
+        android:dataExtractionRules="@xml/data_extraction_rules"
+        android:usesCleartextTraffic="false"
+        android:networkSecurityConfig="@xml/network_security_config"
+        android:enableOnBackInvokedCallback="true"
+        android:icon="@mipmap/ic_launcher"
+        android:label="@string/app_name"
+        android:roundIcon="@mipmap/ic_launcher_round"
+        android:supportsRtl="true"
+        android:theme="@style/Theme.ChatFriends">
+
+        <activity
+            android:name=".MainActivity"
+            android:exported="true"
+            android:theme="@style/Theme.ChatFriends">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <!-- FCM service — enable when Firebase is wired up:
+        <service
+            android:name=".core.push.ChatFcmService"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.google.firebase.MESSAGING_EVENT" />
+            </intent-filter>
+        </service>
+        -->
+    </application>
+</manifest>

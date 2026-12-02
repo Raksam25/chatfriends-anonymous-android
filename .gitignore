@@ -1,0 +1,31 @@
+*.iml
+.gradle/
+/local.properties
+/.idea/
+.DS_Store
+/build
+/captures
+.externalNativeBuild
+.cxx
+local.properties
+/app/google-services.json
+/supabase/.env
+/supabase/functions/.env
+/supabase/.temp
+
+# --- Build outputs (any module) and tool caches
+build/
+.kotlin/
+*.apk
+*.aab
+*.ap_
+
+# --- Signing material and secrets: must NEVER be committed
+*.jks
+*.keystore
+keystore.properties
+*.pem
+*.p12
+.env
+.env.*
+!.env.example
