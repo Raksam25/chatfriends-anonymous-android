@@ -1,0 +1,63 @@
+name: Deploy Web Pages
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'web/**'
+  workflow_dispatch:  # Allow manual trigger
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: "pages"
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build Web Pages
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up bash
+        run: sudo apt-get update && sudo apt-get install -y bash
+
+      - name: Validate required variables
+        env:
+          DEVELOPER_NAME: ${{ secrets.DEVELOPER_NAME }}
+          CONTACT_EMAIL: ${{ secrets.CONTACT_EMAIL }}
+          EFFECTIVE_DATE: ${{ secrets.EFFECTIVE_DATE }}
+        run: |
+          if [ -z "$DEVELOPER_NAME" ] || [ -z "$CONTACT_EMAIL" ] || [ -z "$EFFECTIVE_DATE" ]; then
+            echo "❌ Missing required secrets: DEVELOPER_NAME, CONTACT_EMAIL, EFFECTIVE_DATE"
+            exit 1
+          fi
+          echo "✅ All required variables are set"
+
+      - name: Build web pages
+        env:
+          DEVELOPER_NAME: ${{ secrets.DEVELOPER_NAME }}
+          CONTACT_EMAIL: ${{ secrets.CONTACT_EMAIL }}
+          EFFECTIVE_DATE: ${{ secrets.EFFECTIVE_DATE }}
+        run: bash web/build.sh public
+
+      - name: Upload artifact for GitHub Pages
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: 'public'
+
+  deploy:
+    name: Deploy to GitHub Pages
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

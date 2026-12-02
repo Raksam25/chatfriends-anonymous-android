@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ChatFriends Privacy Policy</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main>
+<nav><a href="privacy.html">Privacy policy</a><a href="delete-account.html">Delete your account</a></nav>
+<h1>ChatFriends Privacy Policy</h1>
+<p class="meta">Effective {{EFFECTIVE_DATE}} &middot; Provider: {{DEVELOPER_NAME}} &middot; Contact: <a href="mailto:{{CONTACT_EMAIL}}">{{CONTACT_EMAIL}}</a></p>
+
+<p>ChatFriends helps adults meet new people nearby and chat. It is for people aged <strong>18 and over</strong> only.
+This policy explains what we collect, why, who sees it, and your choices.</p>
+
+<h2>What we collect</h2>
+<table>
+<tr><th>Data</th><th>Why</th></tr>
+<tr><td>Email address and password (stored hashed by our authentication provider)</td><td>Create and secure your account</td></tr>
+<tr><td>Date of birth</td><td>Confirm you are 18 or over</td></tr>
+<tr><td>Profile: display name, bio, gender (optional), interests, city/country, photos</td><td>Show your profile to people you connect with</td></tr>
+<tr><td>Approximate location</td><td>Find people nearby. Your position is rounded to a grid cell of roughly one kilometre before it is stored; other people only ever see a coarse distance band, never coordinates. You can refuse the permission; location features are then unavailable.</td></tr>
+<tr><td>Text messages you send</td><td>Deliver your conversations</td></tr>
+<tr><td>Connections, blocks and reports you make</td><td>Run the service and keep people safe</td></tr>
+<tr><td>Technical limits data (request counters)</td><td>Prevent abuse and spam</td></tr>
+</table>
+<p>We do not use advertising, we do not sell personal data, and we do not use analytics or crash-reporting
+services that collect personal data.</p>
+
+<h2>Who can see it</h2>
+<ul>
+<li>Other users see your public profile fields and a coarse distance band. More detail is visible only after a mutual connection.</li>
+<li>Messages are visible to the people in the conversation. They are encrypted in transit (TLS) but <strong>not end-to-end encrypted</strong>: our service stores them so that we can deliver them and review reported conversations.</li>
+<li>Our hosting provider, Supabase, processes data on our behalf to run the service. We do not share your data with other third parties, except where the law requires it.</li>
+</ul>
+
+<h2>Safety, reports and retention</h2>
+<ul>
+<li>Anyone can report or block a user. When a conversation is reported, we keep a copy of its most recent messages as evidence so that moderators can review it.</li>
+<li>Reports, and the evidence attached to them, are <strong>kept after account deletion</strong> for as long as needed to protect users and comply with legal obligations. Afterwards they refer to a user id only, not to your profile.</li>
+<li>Short-lived data (location presence, matching queue, rate-limit counters) is deleted automatically within hours.</li>
+<li>Blocking someone removes both of you from the shared conversation.</li>
+</ul>
+
+<h2>Your choices and rights</h2>
+<ul>
+<li><strong>Delete your account</strong> in the app (Profile &rarr; Delete account) or from the web: see <a href="delete-account.html">how to delete your account</a>.</li>
+<li>Edit your profile, change who can see you, or turn off location discovery in the app at any time.</li>
+<li>To access, correct or export your data, or to object to processing, write to <a href="mailto:{{CONTACT_EMAIL}}">{{CONTACT_EMAIL}}</a>. Depending on where you live you may also have the right to complain to your data-protection authority.</li>
+</ul>
+
+<h2>Security</h2>
+<p>Data is sent over HTTPS only. Access to stored data is restricted by per-user access rules in the database.
+No system is perfectly secure; if you find a vulnerability, please write to <a href="mailto:{{CONTACT_EMAIL}}">{{CONTACT_EMAIL}}</a>.</p>
+
+<h2>Children</h2>
+<p>ChatFriends is not for anyone under 18. If we learn that an account belongs to a minor we will delete it.</p>
+
+<h2>Changes</h2>
+<p>If we change this policy in a material way we will update the date above and notify you in the app.</p>
+</main>
+</body>
+</html>

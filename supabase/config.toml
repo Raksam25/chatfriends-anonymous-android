@@ -1,0 +1,59 @@
+project_id = "chatfriends"
+
+[api]
+enabled = true
+port = 54321
+schemas = ["public", "graphql_public"]
+extra_search_path = ["public", "extensions"]
+max_rows = 1000
+
+[db]
+port = 54322
+major_version = 15
+
+[auth]
+enabled = true
+site_url = "http://localhost:3000"
+enable_signup = true
+minimum_password_length = 8
+
+[storage]
+enabled = true
+file_size_limit = "50MiB"
+
+[edge_runtime]
+enabled = true
+
+# All functions require a valid user JWT; they also validate it themselves.
+[functions.random-match]
+enabled = true
+verify_jwt = true
+
+[functions.random-match-stop]
+enabled = true
+verify_jwt = true
+
+[functions.accept-connection]
+enabled = true
+verify_jwt = true
+
+[functions.submit-report]
+enabled = true
+verify_jwt = true
+
+[functions.delete-account]
+enabled = true
+verify_jwt = true
+
+[functions.moderation]
+enabled = true
+verify_jwt = true
+
+[functions.start-age-verification]
+enabled = true
+verify_jwt = true
+
+# Called by the age-verification provider, not by a signed-in user: authenticated by its signature.
+[functions.age-verification-webhook]
+enabled = true
+verify_jwt = false

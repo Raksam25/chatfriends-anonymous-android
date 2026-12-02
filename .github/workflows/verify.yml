@@ -1,0 +1,110 @@
+name: Verify (tests, lint, security scan)
+
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+    branches: [main, develop]
+
+env:
+  GRADLE_USER_HOME: .gradle-home
+  GRADLE_OPTS: "-Dorg.gradle.daemon=false"
+  # Verification builds only need the release config to be non-empty; they are never distributed.
+  SUPABASE_URL: "https://placeholder.invalid"
+  SUPABASE_ANON_KEY: "ci-placeholder-key"
+  MAP_TILE_URL: "https://placeholder.invalid/style.json"
+  PRIVACY_POLICY_URL: "https://placeholder.invalid/privacy.html"
+
+jobs:
+  android-test-and-lint:
+    name: Android Tests & Lint
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          java-version: '21'
+          distribution: 'temurin'
+
+      - name: Setup Gradle
+        uses: gradle/gradle-build-action@v3
+        with:
+          gradle-version: wrapper
+
+      - name: Run tests and lint
+        run: ./gradlew --console=plain testDebugUnitTest lintRelease
+
+      - name: Upload lint report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: lint-report
+          path: app/build/reports/lint-results-release.html
+          retention-days: 14
+
+      - name: Upload test report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-report
+          path: app/build/reports/tests/testDebugUnitTest/
+          retention-days: 14
+
+      - name: Publish test results
+        if: always()
+        uses: EnricoMi/publish-unit-test-result-action@v2
+        with:
+          files: app/build/test-results/testDebugUnitTest/*.xml
+
+  sql-tests:
+    name: SQL Tests (RLS, privacy, rate limits)
+    runs-on: ubuntu-latest
+    # Only run on main branch or if supabase files changed
+    if: github.ref == 'refs/heads/main' || contains(github.event.pull_request.files.*.path, 'supabase/')
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up bash
+        run: sudo apt-get update && sudo apt-get install -y bash
+
+      - name: Run SQL tests
+        run: bash supabase/tests/run.sh
+
+  edge-functions:
+    name: Edge Functions (Type-check & Tests)
+    runs-on: ubuntu-latest
+    # Only run on main branch or if edge functions changed
+    if: github.ref == 'refs/heads/main' || contains(github.event.pull_request.files.*.path, 'supabase/functions/')
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Deno
+        uses: denoland/setup-deno@v1
+        with:
+          deno-version: vx.x.x # Will use the latest release
+
+      - name: Type-check Deno functions
+        working-directory: supabase/functions
+        run: |
+          for d in */; do
+            if [ "$d" != "_shared/" ]; then
+              deno check "$d/index.ts"
+            fi
+          done
+
+      - name: Run Deno tests
+        working-directory: supabase/functions
+        run: deno test --no-lock _shared/
+
+  secret-scan:
+    name: Secret Scan (gitleaks)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Run gitleaks
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
